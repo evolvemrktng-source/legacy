@@ -69,6 +69,9 @@
       <button class="filter-btn" data-filter="construction-planning">Construction Planning</button>
       <button class="filter-btn" data-filter="mep">MEP</button>
       <button class="filter-btn" data-filter="commercial-construction">Commercial Construction</button>
+      <button class="filter-btn" data-filter="surveying">Surveying</button>
+      <button class="filter-btn" data-filter="civil-engineering">Civil Engineering</button>
+      <button class="filter-btn" data-filter="architecture">Architecture</button>
     </div>
     <div class="insight-full-grid" id="insight-grid">
       <article class="insight-card reveal" data-category="construction-planning"><div class="insight-media" aria-hidden="true" style="background-image:url('/assets/img/design-build-contractor-cover.jpg'); background-size:cover; background-position:center;"></div>
@@ -93,6 +96,7 @@
           <a href="/insights/commercial-construction-metro-detroit.html" class="link-gold">Read Article <span aria-hidden="true">&rarr;</span></a>
         </div></article>
     </div>
+    <p id="insight-empty" hidden style="text-align:center; padding:48px 0; color:var(--gray-600);">No articles in this category yet. Browse <strong>All</strong> to see our latest insights.</p>
   </div>
 </section>
 
@@ -110,5 +114,19 @@
 
 
 <div id="footer-mount"></div><script src="/js/main.js"></script>
+<script>
+  /* Show a message when a category filter has no articles (runs after main.js's filter handler) */
+  (function () {
+    var bar = document.getElementById('insight-filters');
+    var grid = document.getElementById('insight-grid');
+    var empty = document.getElementById('insight-empty');
+    if (!bar || !grid || !empty) return;
+    bar.addEventListener('click', function (e) {
+      if (!e.target.closest('.filter-btn')) return;
+      var shown = Array.prototype.some.call(grid.children, function (c) { return c.style.display !== 'none'; });
+      empty.hidden = shown;
+    });
+  })();
+</script>
 </body>
 </html>
