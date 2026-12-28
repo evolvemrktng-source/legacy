@@ -243,78 +243,160 @@ document.addEventListener('DOMContentLoaded', () => {
   setupFilter('project-filters', '#project-grid > *');
   setupFilter('insight-filters', '#insight-grid > *');
 
-   /* ---- Contact / inquiry form (submits to Netlify Forms) ---- */
+   /* ---- Project intake form (multi-step, submits to Netlify Forms) ---- */
   const form = document.getElementById('contact-form');
   if (form) {
+    const steps = Array.from(form.querySelectorAll('.form-step'));
     const note = document.getElementById('form-note');
+    const btnBack = document.getElementById('intake-back');
+    const btnNext = document.getElementById('intake-next');
+    const btnSubmit = document.getElementById('intake-submit');
+    const bar = form.querySelector('.intake-progress-bar');
+    const stepLabel = form.querySelector('.intake-step-label');
+    const dateField = document.getElementById('f-signature-date');
+    const MAX_UPLOAD = 8 * 1024 * 1024;
+    let current = 0;
 
-    const clearError = (field) => {
-      field.classList.remove('field-error');
-      const msg = field.parentElement.querySelector('.field-msg');
+    const setDate = () => {
+      if (dateField) {
+        dateField.value = new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+      }
+    };
+    setDate();
+
+    const hostOf = (el) => (el.matches('fieldset') ? el : (el.closest('.field') || el.parentElement));
+    const clearError = (el) => {
+      el.classList.remove('field-error');
+      const msg = hostOf(el).querySelector(':scope > .field-msg');
       if (msg) msg.remove();
     };
-
-    const showError = (field, text) => {
-      clearError(field);
-      field.classList.add('field-error');
+    const showError = (el, text) => {
+      clearError(el);
+      el.classList.add('field-error');
       const msg = document.createElement('span');
       msg.className = 'field-msg';
       msg.textContent = text;
-      field.parentElement.appendChild(msg);
+      hostOf(el).appendChild(msg);
     };
 
-    const validate = () => {
+    const validateStep = (index) => {
+      const step = steps[index];
       let firstBad = null;
-      form.querySelectorAll('[required]').forEach((field) => {
+      const flag = (el, text) => { showError(el, text); if (!firstBad) firstBad = el; };
+
+      step.querySelectorAll('[required]').forEach((field) => {
         clearError(field);
-        const value = field.value.trim();
         const label = field.dataset.label || 'this field';
-        let text = '';
-        if (!value) {
-          text = field.tagName === 'SELECT' ? 'Please select ' + label + '.' : 'Please enter ' + label + '.';
-        } else if (field.type === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) {
-          text = 'Please enter a valid email address.';
-        } else if (field.minLength > 0 && value.length < field.minLength) {
-          text = 'Please add a little more detail (at least ' + field.minLength + ' characters).';
+        if (field.type === 'checkbox') {
+          if (!field.checked) flag(field, 'Please confirm ' + label + '.');
+          return;
         }
-        if (text) {
-          showError(field, text);
-          if (!firstBad) firstBad = field;
+        const value = field.value.trim();
+        if (!value) {
+          flag(field, (field.tagName === 'SELECT' ? 'Please select ' : 'Please enter ') + label + '.');
+        } else if (field.type === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) {
+          flag(field, 'Please enter a valid email address.');
+        } else if (field.type === 'tel' && value.replace(/\D/g, '').length < 7) {
+          flag(field, 'Please enter a valid phone number.');
+        } else if (field.hasAttribute('data-zip') && !/^\d{5}(-\d{4})?$/.test(value)) {
+          flag(field, 'Please enter a 5-digit zip code.');
+        } else if (field.minLength > 0 && value.length < field.minLength) {
+          flag(field, 'Please add a little more detail (at least ' + field.minLength + ' characters).');
         }
       });
+
+      step.querySelectorAll('fieldset[data-required-group]').forEach((group) => {
+        clearError(group);
+        if (!group.querySelector('input:checked')) {
+          flag(group, 'Please choose at least one option.');
+        }
+      });
+
+      const upload = step.querySelector('input[type="file"]');
+      if (upload) {
+        clearError(upload);
+        const size = Array.from(upload.files || []).reduce((sum, f) => sum + f.size, 0);
+        if (size > MAX_UPLOAD) flag(upload, 'That file is over 8 MB. Please choose a smaller file or send it to us separately.');
+      }
       return firstBad;
     };
 
-    form.querySelectorAll('[required]').forEach((field) => {
-      field.addEventListener('input', () => clearError(field));
-      field.addEventListener('change', () => clearError(field));
+    const showStep = (index, scroll) => {
+      current = Math.max(0, Math.min(steps.length - 1, index));
+      steps.forEach((s, i) => s.classList.toggle('is-active', i === current));
+      const last = current === steps.length - 1;
+      btnBack.hidden = current === 0;
+      btnNext.hidden = last;
+      btnSubmit.hidden = !last;
+      bar.style.width = (((current + 1) / steps.length) * 100) + '%';
+      stepLabel.textContent = 'Step ' + (current + 1) + ' of ' + steps.length + ' \u2014 ' + (steps[current].dataset.stepTitle || '');
+      note.textContent = '';
+      if (scroll) {
+        const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        form.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
+      }
+    };
+
+    const focusEl = (el) => {
+      const target = el.matches('fieldset') ? (el.querySelector('input') || el) : el;
+      if (target && target.focus) target.focus({ preventScroll: false });
+    };
+
+    form.classList.add('is-wizard');
+    showStep(0, false);
+
+    form.addEventListener('input', (e) => { if (e.target.closest('.field-error')) clearError(e.target.closest('fieldset') || e.target); });
+    form.addEventListener('change', (e) => {
+      const grp = e.target.closest('fieldset.field-error');
+      if (grp) clearError(grp);
+      if (e.target.classList && e.target.classList.contains('field-error')) clearError(e.target);
+    });
+
+    btnBack.addEventListener('click', () => showStep(current - 1, true));
+    btnNext.addEventListener('click', () => {
+      const bad = validateStep(current);
+      if (bad) {
+        note.textContent = 'Please fix the highlighted fields and try again.';
+        focusEl(bad);
+        return;
+      }
+      showStep(current + 1, true);
     });
 
     form.addEventListener('submit', (e) => {
       e.preventDefault();
       note.textContent = '';
-      const firstBad = validate();
-      if (firstBad) {
-        note.textContent = 'Please fix the highlighted fields and try again.';
-        firstBad.focus();
-        return;
+      for (let i = 0; i < steps.length; i++) {
+        const bad = validateStep(i);
+        if (bad) {
+          showStep(i, false);
+          note.textContent = 'Please fix the highlighted fields and try again.';
+          focusEl(bad);
+          return;
+        }
       }
-      const data = new FormData(form);
-      fetch('/', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: new URLSearchParams(data).toString(),
-      })
-        .then(() => {
-          note.textContent = "Thanks — your project inquiry was received. We'll be in touch within one business day.";
+      btnSubmit.disabled = true;
+      const label = btnSubmit.textContent;
+      btnSubmit.textContent = 'Sending\u2026';
+      // multipart body so the optional attachment is delivered with the answers
+      fetch('/', { method: 'POST', body: new FormData(form) })
+        .then((res) => {
+          if (!res.ok) throw new Error('Request failed: ' + res.status);
           form.reset();
+          setDate();
+          form.classList.add('is-sent');
+          form.scrollIntoView({ behavior: 'smooth', block: 'start' });
         })
         .catch(() => {
-          note.textContent = "Something went wrong sending your message. Please email us directly or try again.";
+          note.textContent = 'Something went wrong sending your inquiry. Please email info@legacybuildsgroup.com or call +1 (313) 888-0875.';
+        })
+        .finally(() => {
+          btnSubmit.disabled = false;
+          btnSubmit.textContent = label;
         });
     });
   }
-  
+
   /* ---- Shared footer (loaded once, injected on every page) ---- */
   const footerMount = document.getElementById('footer-mount');
   if (footerMount) {
